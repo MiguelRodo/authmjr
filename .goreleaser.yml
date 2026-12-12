@@ -1,0 +1,11 @@
+version: 2
+builds:
+  - main: ./cmd/authmjr
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ldflags: ['-s -w -X main.version={{ .Tag }}']
+archives:
+  - name_template: '{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}'
+checksum:
+  name_template: checksums.txt
