@@ -81,7 +81,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-45685a071a8e43491ae7fdae2d750d0e.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-571acde573a3a9828925b70c56ca5ce3.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -170,6 +170,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul>
   <li><a href="#choose-a-credential" id="toc-choose-a-credential" class="nav-link active" data-scroll-target="#choose-a-credential">Choose a credential</a></li>
+  <li><a href="#edit-github-projects" id="toc-edit-github-projects" class="nav-link" data-scroll-target="#edit-github-projects">Edit GitHub Projects</a></li>
   <li><a href="#load-a-saved-token" id="toc-load-a-saved-token" class="nav-link" data-scroll-target="#load-a-saved-token">Load a saved token</a></li>
   <li><a href="#use-custom-s3-inputs" id="toc-use-custom-s3-inputs" class="nav-link" data-scroll-target="#use-custom-s3-inputs">Use custom S3 inputs</a></li>
   </ul>
@@ -217,7 +218,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>authmjr --env hpc --github</code></td>
 </tr>
 <tr class="even">
-<td>Prefer a saved GitHub CLI login on a desktop</td>
+<td>Use GitHub CLI on a desktop</td>
 <td><code>authmjr --env desktop --github</code></td>
 </tr>
 <tr class="odd">
@@ -231,6 +232,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tbody>
 </table>
 <p>Pass the variable name and enter the secret at the hidden prompt. An existing exported value is saved too. Skip persistence for temporary CI credentials. A custom name stores the secret without signing you in to the service.</p>
+</section>
+<section id="edit-github-projects" class="level2">
+<h2 class="anchored" data-anchor-id="edit-github-projects">Edit GitHub Projects</h2>
+<p>Desktop and WSL setup with authmjr 0.4.0 uses an interactive GitHub CLI login when available. It requests <code>project</code> for write access. An existing login with that scope needs no additional authorization. If the scope is missing, the browser flow adds it with <code>gh auth refresh</code>. A project owner must still grant your account permission to edit the project.</p>
+<p>On a cluster, select <code>--env hpc</code> to use the protected token file and skip browser login. Supply a token with the permissions needed for your work. In Codespaces and Dev Containers with forwarded credentials, the platform controls access.</p>
 </section>
 <section id="load-a-saved-token" class="level2">
 <h2 class="anchored" data-anchor-id="load-a-saved-token">Load a saved token</h2>
