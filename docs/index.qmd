@@ -9,11 +9,17 @@ Use **authmjr** to store credentials under your own account and load them in Bas
 | Goal | Command |
 | --- | --- |
 | Configure GitHub on a login node | `authmjr --env hpc --github` |
-| Prefer a saved GitHub CLI login on a desktop | `authmjr --env desktop --github` |
+| Use GitHub CLI on a desktop | `authmjr --env desktop --github` |
 | Use a separate OpenAI account | `authmjr --openai --suffix PRO` |
 | Store a variable for another service | `authmjr --token AZURE_CLIENT_SECRET` |
 
 Pass the variable name and enter the secret at the hidden prompt. An existing exported value is saved too. Skip persistence for temporary CI credentials. A custom name stores the secret without signing you in to the service.
+
+## Edit GitHub Projects
+
+Desktop and WSL setup with authmjr 0.4.0 uses an interactive GitHub CLI login when available. It requests `project` for write access. An existing login with that scope needs no additional authorization. If the scope is missing, the browser flow adds it with `gh auth refresh`. A project owner must still grant your account permission to edit the project.
+
+On a cluster, select `--env hpc` to use the protected token file and skip browser login. Supply a token with the permissions needed for your work. In Codespaces and Dev Containers with forwarded credentials, the platform controls access.
 
 ## Load a saved token
 

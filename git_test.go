@@ -215,3 +215,66 @@ func TestValidateGitHubTokenRejectsWhitespaceAndControlChars(t *testing.T) {
 		t.Fatalf("valid token rejected: %q, %v", got, err)
 	}
 }
+
+func TestGitHubLoginAndProjects(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh uses sh")
+	}
+	for _, tc := range []struct {
+		name, env, auth, header, want string
+		interactive, fail             bool
+	}{
+		{"new", EnvDesktop, "no", "", "auth login --hostname github.com --web --git-protocol https --scopes project", true, false},
+		{"refresh", EnvWSL, "yes", "X-Oauth-Scopes: repo, read:project", "auth refresh --hostname github.com --scopes project", true, false},
+		{"ready", EnvDesktop, "yes", "X-OAuth-Scopes: project, repo", "", true, false},
+		{"unknown", EnvDesktop, "yes", "", "", true, false},
+		{"noninteractive", EnvDesktop, "yes", "X-OAuth-Scopes: repo", "", false, false},
+		{"cancel", EnvDesktop, "no", "", "auth login", true, true},
+		{"cluster", EnvHPC, "yes", "", "", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+			t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+			t.Setenv("GH_TOKEN", "fake-forwarded")
+			t.Setenv("GITHUB_TOKEN", "fake-forwarded")
+			t.Setenv("GITHUB_PAT", "fake-forwarded")
+			t.Setenv("SIGNED_IN", tc.auth)
+			t.Setenv("HEADERS", tc.header)
+			t.Setenv("CASE", tc.name)
+			if err := os.WriteFile(filepath.Join(home, "gh"), []byte(`#!/bin/sh
+echo "$*" >> "$HOME/calls"
+[ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}${GITHUB_PAT:-}" ] || exit 99
+case "$1 $2" in
+ "auth status") [ "$SIGNED_IN" = yes ];;
+ "api --hostname") echo "$HEADERS";;
+ "auth login"|"auth refresh") [ "$CASE" != cancel ];;
+ "auth setup-git") exit 0;;
+ *) exit 88;;
+esac
+`), 0700); err != nil {
+				t.Fatal(err)
+			}
+			err := (Options{}).setupGitHub(home, tc.env, "--global", "", tc.interactive, true)
+			if (err != nil) != tc.fail {
+				t.Fatalf("unexpected result %v", err)
+			}
+			log, _ := os.ReadFile(filepath.Join(home, "calls"))
+			calls := string(log)
+			_, statErr := os.Stat(githubTokenPath(home))
+			if tc.env == EnvHPC {
+				if len(log) > 0 || statErr != nil {
+					t.Fatalf("HPC used gh or missed text setup: %q, %v", log, statErr)
+				}
+				return
+			}
+			if !os.IsNotExist(statErr) {
+				t.Fatal("unexpected PAT fallback")
+			}
+			if !strings.Contains(calls, tc.want) || (tc.want == "" && (strings.Contains(calls, "auth login") || strings.Contains(calls, "auth refresh"))) || strings.Contains(calls, "auth setup-git") == tc.fail || (!tc.interactive && strings.Contains(calls, "api ")) {
+				t.Fatalf("unexpected gh calls: %s", calls)
+			}
+		})
+	}
+}

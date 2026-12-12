@@ -14,7 +14,7 @@ The download and checksum check finish before replacing the local executable.
 ```bash
 (
   set -eu
-  version=v0.3.0
+  version=v0.4.0
   case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) exit 1 ;; esac
   archive="authmjr_linux_$arch.tar.gz"
   base="https://github.com/MiguelRodo/authmjr/releases/download/$version"
@@ -33,7 +33,7 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Alternatively on Linux or macOS with Go 1.25 or newer, run
-`GOBIN="$HOME/.local/bin" go install github.com/MiguelRodo/authmjr/cmd/authmjr@v0.3.0`.
+`GOBIN="$HOME/.local/bin" go install github.com/MiguelRodo/authmjr/cmd/authmjr@v0.4.0`.
 
 ## Usage
 
@@ -48,9 +48,21 @@ authmjr --s3 --profile research
 
 Run only the commands you need. Without service flags or `--token` the CLI offers GitHub,
 Hugging Face and Zenodo. After checking Codespaces, Dev Containers, WSL and
-scheduler variables, it defaults to `desktop`. This tries an existing persistent
-GitHub CLI login before the protected file fallback. On a cluster login node
+scheduler variables, it defaults to `desktop`. On desktops and WSL, interactive GitHub setup
+uses GitHub CLI when available. It starts browser login for a new account
+and requests the `project` scope for editing GitHub Projects. An existing
+OAuth login without that scope uses `gh auth refresh`. Cancelling OAuth
+stops setup. Non-interactive runs never start login or refresh. On a cluster login node
 without scheduler variables, pass `--env hpc` explicitly.
+
+GitHub requires [the project scope](https://cli.github.com/manual/gh_project)
+for Projects. The account also needs [write access](https://docs.github.com/en/issues/planning-and-tracking-with-projects/managing-your-project/managing-access-to-your-projects)
+to each personal or organization project. Organization policies and SSO
+can require additional approval. For credentials with no reported OAuth
+scopes, check permissions with the issuer. The CLI cannot expand a PAT's
+permissions. GitHub CLI uses a credential store where available and may
+fall back to its configuration file. Check `gh auth status` for storage details.
+
 Use Git for GitHub setup. With HPC selected, Git uses a helper that reads
 `~/.config/setupmjr/auth/github.token`. Other environments may reuse
 forwarded tokens, a persistent gh login or Windows Git Credential Manager.
