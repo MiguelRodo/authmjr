@@ -1,0 +1,37 @@
+---
+title: "Credentials for shells and S3 profiles"
+---
+
+Use **authmjr** to store credentials under your own account and load them in Bash or Zsh. [Install authmjr](guide.qmd#install-or-update) or [download a release](https://github.com/MiguelRodo/authmjr/releases).
+
+## Choose a credential
+
+| Goal | Command |
+| --- | --- |
+| Configure GitHub on a login node | `authmjr --env hpc --github` |
+| Prefer a saved GitHub CLI login on a desktop | `authmjr --env desktop --github` |
+| Use a separate OpenAI account | `authmjr --openai --suffix PRO` |
+| Store a variable for another service | `authmjr --token AZURE_CLIENT_SECRET` |
+
+Pass the variable name and enter the secret at the hidden prompt. An existing exported value is saved too. Skip persistence for temporary CI credentials. A custom name stores the secret without signing you in to the service.
+
+## Load a saved token
+
+In Bash, load the export and check that the variable is available without printing it.
+
+```bash
+source ~/.bashrc.d/login.sh
+test -n "${AZURE_CLIENT_SECRET:-}" && echo "Credential loaded"
+```
+
+In Zsh use `source ~/.zshrc.d/login.sh`. Keep tracing off while loading credentials.
+
+## Use custom S3 inputs
+
+With both variables already exported, write the pair to a named AWS credentials profile.
+
+```sh
+authmjr --s3 --profile research --access-key-env LAB_ACCESS_ID --secret-key-env LAB_SECRET
+```
+
+Add `--session-token-env LAB_SESSION` for a temporary session. Omitting it clears an old session token for this profile. See [S3 profiles](guide.qmd#s3-profiles) and the [exact name rules](guide.qmd#exact-token-names).
