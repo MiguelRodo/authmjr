@@ -68,8 +68,9 @@ Use regular files. Avoid shell tracing when loading secrets.
 The CLI updates managed exports in `~/.bashrc.d/login.sh` and
 `~/.zshrc.d/login.sh`. To load them, run `source ~/.bashrc.d/login.sh` in
 Bash or `source ~/.zshrc.d/login.sh` in Zsh. For automatic loading, source
-the matching file during startup or use `setupmjr auth` with the same flags.
-It also configures shell startup files. The standalone command removes
+the matching file during startup or use `setupmjr auth` for options listed in
+your installed version’s help. Use standalone authmjr for exact names on
+setupmjr 0.12.6. The standalone command removes
 obsolete managed GitHub blocks during migration. Windows users can run
 the Linux build in WSL.
 
@@ -83,6 +84,9 @@ an Azure application secret and a separate service token with
 authmjr --token AZURE_CLIENT_SECRET
 authmjr --token CLOUD_API_KEY --token Team_Secret --non-interactive
 ```
+
+This saves the value even when supplied through the environment. Skip this
+command for temporary credentials injected by a platform.
 
 Each name is case-sensitive and must match `[A-Za-z_][A-Za-z0-9_]*`.
 Use only credential variables. Shell control variables such as `PATH` and

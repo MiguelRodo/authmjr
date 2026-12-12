@@ -1,0 +1,27 @@
+project:
+  type: website
+
+website:
+  title: "authmjr"
+  site-url: https://miguelrodo.github.io/authmjr/
+  description: "Credentials for shells and S3 profiles"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Overview
+      - text: Install
+        href: guide.qmd#install-or-update
+      - text: Reference
+        href: guide.qmd
+      - text: Setup guides
+        href: https://miguelrodo.github.io/setupmjr/environments.html
+    right:
+      - icon: github
+        aria-label: Repository
+        href: https://github.com/MiguelRodo/authmjr
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    code-copy: true

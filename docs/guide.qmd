@@ -1,0 +1,5 @@
+---
+pagetitle: "Command reference"
+---
+
+{{< include ../README.md >}}
