@@ -27,41 +27,90 @@ func runCommand(name string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// SetupGitAuth chooses the least custom durable GitHub authentication path.
-// An existing persistent gh login is preferred. Otherwise setupmjr keeps one
-// protected token file as a headless/HPC fallback.
+// SetupGitAuth uses a persistent GitHub CLI login where available. A terminal
+// is required to start browser authentication or add Projects access.
 func (opts Options) SetupGitAuth(scope string) error {
-	if ghStoredAuthAvailable() {
-		return setupGitAuthGh(scope)
+	env := opts.Env
+	if env == "" {
+		env = DetectEnvironment()
+	}
+	interactive := !opts.NonInteractive && term.IsTerminal(int(os.Stdin.Fd()))
+	if used, err := opts.tryGitHubHelper(env, scope, interactive); used {
+		return err
 	}
 	return opts.SetupGitAuthText(scope)
 }
 
-// setupGitAuthGh configures Git to use an existing GitHub CLI login. Environment
-// tokens are ignored for the authentication check so this path really represents
-// gh-owned persistent authentication rather than an ephemeral GH_TOKEN.
-func setupGitAuthGh(scope string) error {
-	if _, err := exec.LookPath("gh"); err != nil {
-		return fmt.Errorf("GitHub CLI (gh) is not installed")
-	}
-	if !ghStoredAuthAvailable() {
-		return fmt.Errorf("GitHub CLI is not persistently authenticated for %s; run 'gh auth login'", githubHost)
-	}
+// Never let a forwarded token mask the stored account or block a gh login.
+func ghCommand(args ...string) *exec.Cmd {
+	cmd := exec.Command("gh", args...)
+	cmd.Env = withoutGitHubTokenEnv(os.Environ())
+	return cmd
+}
 
+// Once the user starts OAuth, cancellation or failure must not silently
+// switch to a different credential or prompt for a PAT.
+func (opts Options) tryGitHubHelper(env, scope string, interactive bool) (bool, error) {
+	if env == EnvHPC {
+		return false, nil
+	}
+	if env == EnvCodespace || (env == EnvDevcontainer && hasEnv("GH_TOKEN", "GITHUB_PAT", "GITHUB_TOKEN")) {
+		return true, opts.setupGitAuthCodespace(scope)
+	}
+	if _, err := exec.LookPath("gh"); err != nil {
+		return false, nil
+	}
+	loggedIn := ghCommand("auth", "status", "--hostname", githubHost).Run() == nil
+	if !loggedIn && !interactive {
+		return false, nil
+	}
+	if interactive {
+		var cmd *exec.Cmd
+		if !loggedIn {
+			cmd = ghCommand("auth", "login", "--hostname", githubHost, "--web", "--git-protocol", "https", "--scopes", "project")
+		} else {
+			// A missing header (for example a fine-grained PAT) gives no evidence
+			// about Projects permissions. Do not replace such a credential.
+			headers, err := ghCommand("api", "--hostname", githubHost, "--include", "--silent", "user").Output()
+			present, known := projectScope(string(headers))
+			if err != nil || !known {
+				fmt.Fprintln(os.Stderr, "Could not verify Projects access. Check gh auth status before editing projects.")
+			} else if !present {
+				cmd = ghCommand("auth", "refresh", "--hostname", githubHost, "--scopes", "project")
+			}
+		}
+		if cmd != nil {
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			if err := cmd.Run(); err != nil {
+				return true, fmt.Errorf("GitHub CLI authorization failed: %w", err)
+			}
+		}
+	}
+	return true, setupGitAuthGh(scope)
+}
+
+func projectScope(headers string) (present, known bool) {
+	for _, line := range strings.Split(headers, "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if ok && strings.EqualFold(key, "X-OAuth-Scopes") {
+			for _, scope := range strings.Split(value, ",") {
+				if strings.TrimSpace(scope) == "project" {
+					return true, true
+				}
+			}
+			return false, true
+		}
+	}
+	return false, false
+}
+
+func setupGitAuthGh(scope string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	if err := scrubLegacyGitHubCredentials(home); err != nil {
-		return err
-	}
-	if err := removeGitHubTokenShellWiring(home); err != nil {
-		return err
-	}
-
 	if scope == "--global" {
-		cmd := exec.Command("gh", "auth", "setup-git", "--hostname", githubHost)
-		cmd.Env = withoutGitHubTokenEnv(os.Environ())
+		cmd := ghCommand("auth", "setup-git", "--hostname", githubHost)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
@@ -71,7 +120,14 @@ func setupGitAuthGh(scope string) error {
 		return err
 	}
 
-	fmt.Println("Configured Git to use the existing GitHub CLI login.")
+	if err := scrubLegacyGitHubCredentials(home); err != nil {
+		return err
+	}
+	if err := removeGitHubTokenShellWiring(home); err != nil {
+		return err
+	}
+
+	fmt.Println("Configured Git to use the GitHub CLI login.")
 	return nil
 }
 
@@ -392,19 +448,10 @@ func removeManagedBlock(path, startMarker, endMarker string) error {
 	return os.WriteFile(path, []byte(content), 0644)
 }
 
-func ghStoredAuthAvailable() bool {
-	if _, err := exec.LookPath("gh"); err != nil {
-		return false
-	}
-	cmd := exec.Command("gh", "auth", "status", "--hostname", githubHost)
-	cmd.Env = withoutGitHubTokenEnv(os.Environ())
-	return cmd.Run() == nil
-}
-
 func withoutGitHubTokenEnv(env []string) []string {
 	filtered := make([]string, 0, len(env))
 	for _, item := range env {
-		if strings.HasPrefix(item, "GH_TOKEN=") || strings.HasPrefix(item, "GITHUB_TOKEN=") {
+		if strings.HasPrefix(item, "GH_TOKEN=") || strings.HasPrefix(item, "GITHUB_TOKEN=") || strings.HasPrefix(item, "GITHUB_PAT=") {
 			continue
 		}
 		filtered = append(filtered, item)

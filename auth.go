@@ -221,17 +221,10 @@ func (opts Options) setupGitHub(home, env, scope, suffix string, interactive, ex
 	if suffix != "" {
 		return opts.setupScopedGitHub(home, env, suffix, interactive, explicit)
 	}
-	switch env {
-	case EnvCodespace:
-		return opts.setupGitAuthCodespace(scope)
-	case EnvDevcontainer:
-		if hasEnv("GH_TOKEN", "GITHUB_PAT", "GITHUB_TOKEN") {
-			return opts.setupGitAuthCodespace(scope)
-		}
-		return opts.setupGitHubStandardOrFile(home, scope, interactive, explicit, false)
-	case EnvDesktop:
-		return opts.setupGitHubStandardOrFile(home, scope, interactive, explicit, false)
-	case EnvWSL:
+	if used, err := opts.tryGitHubHelper(env, scope, interactive); used {
+		return err
+	}
+	if env == EnvWSL {
 		if gcm := findWindowsGCM(); gcm != "" {
 			if err := configureGitHubHelper(scope, gcm); err != nil {
 				return err
@@ -239,12 +232,8 @@ func (opts Options) setupGitHub(home, env, scope, suffix string, interactive, ex
 			fmt.Printf("Configured Git to use Windows Git Credential Manager (%s)\n", gcm)
 			return nil
 		}
-		return opts.setupGitHubStandardOrFile(home, scope, interactive, explicit, false)
-	case EnvHPC:
-		return opts.setupGitHubStandardOrFile(home, scope, interactive, explicit, true)
-	default:
-		return fmt.Errorf("unsupported environment: %s", env)
 	}
+	return opts.setupGitHubFile(home, scope, interactive, explicit)
 }
 
 func (opts Options) setupScopedGitHub(home, env, suffix string, interactive, explicit bool) error {
@@ -294,13 +283,7 @@ fi`, filename, filename, ghVar, ghVar, patVar, patVar)
 	return nil
 }
 
-func (opts Options) setupGitHubStandardOrFile(home, scope string, interactive, explicit, forceFile bool) error {
-	if !forceFile {
-		if err := setupGitAuthGh(scope); err == nil {
-			return nil
-		}
-	}
-
+func (opts Options) setupGitHubFile(home, scope string, interactive, explicit bool) error {
 	// Check non-prompt sources first so we don't prompt unnecessarily or block in non-interactive mode.
 	if hasEnv("GITHUB_PAT", "GH_TOKEN", "GITHUB_TOKEN") || hasNonEmptyFile(tokenPath(home, "github.token")) {
 		return opts.SetupGitAuthText(scope)
