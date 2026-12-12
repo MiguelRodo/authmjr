@@ -14,7 +14,7 @@ The download and checksum check finish before replacing the local executable.
 ```bash
 (
   set -eu
-  version=v0.2.0
+  version=v0.3.0
   case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; *) exit 1 ;; esac
   archive="authmjr_linux_$arch.tar.gz"
   base="https://github.com/MiguelRodo/authmjr/releases/download/$version"
@@ -33,7 +33,7 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Alternatively on Linux or macOS with Go 1.25 or newer, run
-`GOBIN="$HOME/.local/bin" go install github.com/MiguelRodo/authmjr/cmd/authmjr@v0.2.0`.
+`GOBIN="$HOME/.local/bin" go install github.com/MiguelRodo/authmjr/cmd/authmjr@v0.3.0`.
 
 ## Usage
 
@@ -47,7 +47,10 @@ authmjr --s3 --profile research
 ```
 
 Run only the commands you need. Without service flags or `--token` the CLI offers GitHub,
-Hugging Face and Zenodo. It detects HPC, WSL, Dev Containers and Codespaces.
+Hugging Face and Zenodo. After checking Codespaces, Dev Containers, WSL and
+scheduler variables, it defaults to `desktop`. This tries an existing persistent
+GitHub CLI login before the protected file fallback. On a cluster login node
+without scheduler variables, pass `--env hpc` explicitly.
 Use Git for GitHub setup. With HPC selected, Git uses a helper that reads
 `~/.config/setupmjr/auth/github.token`. Other environments may reuse
 forwarded tokens, a persistent gh login or Windows Git Credential Manager.

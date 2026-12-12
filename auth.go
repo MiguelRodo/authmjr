@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	EnvDesktop      = "desktop"
 	EnvWSL          = "wsl"
 	EnvHPC          = "hpc"
 	EnvDevcontainer = "devcontainer"
@@ -64,15 +65,21 @@ func DetectEnvironment() string {
 			return EnvWSL
 		}
 	}
+	return detectHost()
+}
+
+func detectHost() string {
 	if os.Getenv("SLURM_CLUSTER_NAME") != "" || os.Getenv("SLURM_JOB_ID") != "" || os.Getenv("PBS_ENVIRONMENT") != "" {
 		return EnvHPC
 	}
-	return EnvHPC
+	return EnvDesktop
 }
 
 // ValidateEnvironment checks that env is one of the supported environments.
 func ValidateEnvironment(env string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(env)) {
+	case EnvDesktop:
+		return EnvDesktop, nil
 	case EnvWSL:
 		return EnvWSL, nil
 	case EnvHPC:
@@ -82,7 +89,7 @@ func ValidateEnvironment(env string) (string, error) {
 	case EnvCodespace:
 		return EnvCodespace, nil
 	default:
-		return "", fmt.Errorf("unknown environment %q (expected wsl, hpc, devcontainer, or codespace)", env)
+		return "", fmt.Errorf("unknown environment %q (expected desktop, wsl, hpc, devcontainer, or codespace)", env)
 	}
 }
 
@@ -112,7 +119,7 @@ func SetupAuth(opts Options) error {
 	if env == "" {
 		detected := DetectEnvironment()
 		if interactive && (builtIn || !explicit) {
-			env = promptLine(fmt.Sprintf("Environment [wsl/hpc/devcontainer/codespace] (default: %s): ", detected), detected)
+			env = promptLine(fmt.Sprintf("Environment [desktop/wsl/hpc/devcontainer/codespace] (default: %s): ", detected), detected)
 		} else {
 			env = detected
 		}
@@ -221,6 +228,8 @@ func (opts Options) setupGitHub(home, env, scope, suffix string, interactive, ex
 		if hasEnv("GH_TOKEN", "GITHUB_PAT", "GITHUB_TOKEN") {
 			return opts.setupGitAuthCodespace(scope)
 		}
+		return opts.setupGitHubStandardOrFile(home, scope, interactive, explicit, false)
+	case EnvDesktop:
 		return opts.setupGitHubStandardOrFile(home, scope, interactive, explicit, false)
 	case EnvWSL:
 		if gcm := findWindowsGCM(); gcm != "" {
