@@ -26,17 +26,21 @@ const (
 // Options controls authentication behaviour.
 type Options struct {
 	// PrepareShell optionally wires startup files before each login.sh update.
-	PrepareShell   func(string) error
-	Env            string
-	GitHub         bool
-	HF             bool
-	Zenodo         bool
-	OpenAI         bool
-	S3             bool
-	Profile        string
-	Suffix         string
-	NonInteractive bool
-	Scope          string
+	PrepareShell    func(string) error
+	Env             string
+	GitHub          bool
+	HF              bool
+	Zenodo          bool
+	OpenAI          bool
+	S3              bool
+	Profile         string
+	Tokens          []string
+	AccessKeyEnv    string
+	SecretKeyEnv    string
+	SessionTokenEnv string
+	Suffix          string
+	NonInteractive  bool
+	Scope           string
 }
 
 // DetectEnvironment infers the current runtime environment.
@@ -82,7 +86,7 @@ func ValidateEnvironment(env string) (string, error) {
 	}
 }
 
-// SetupAuth configures authentication for GitHub, Hugging Face, Zenodo, OpenAI, and/or S3.
+// SetupAuth configures authentication for GitHub, Hugging Face, Zenodo, OpenAI, S3 and named tokens.
 func SetupAuth(opts Options) error {
 	if opts.Scope == "" {
 		opts.Scope = "--global"
@@ -91,6 +95,9 @@ func SetupAuth(opts Options) error {
 	if opts.Profile != "" && !opts.S3 {
 		return fmt.Errorf("--profile requires --s3")
 	}
+	if err := opts.validateNames(); err != nil {
+		return err
+	}
 	if opts.S3 {
 		if opts.Profile == "" {
 			opts.Profile = "default"
@@ -98,16 +105,13 @@ func SetupAuth(opts Options) error {
 		if err := validateS3Profile(opts.Profile); err != nil {
 			return err
 		}
-		// S3 uses the same credentials file in every environment.
-		if !opts.GitHub && !opts.HF && !opts.Zenodo && !opts.OpenAI && opts.Env == "" {
-			opts.Env = DetectEnvironment()
-		}
 	}
-
+	builtIn := opts.GitHub || opts.HF || opts.Zenodo || opts.OpenAI
+	explicit := builtIn || opts.S3 || len(opts.Tokens) > 0
 	env := strings.TrimSpace(opts.Env)
 	if env == "" {
 		detected := DetectEnvironment()
-		if interactive {
+		if interactive && (builtIn || !explicit) {
 			env = promptLine(fmt.Sprintf("Environment [wsl/hpc/devcontainer/codespace] (default: %s): ", detected), detected)
 		} else {
 			env = detected
@@ -124,7 +128,6 @@ func SetupAuth(opts Options) error {
 		return err
 	}
 
-	explicit := opts.GitHub || opts.HF || opts.Zenodo || opts.OpenAI || opts.S3
 	if !explicit {
 		opts.GitHub = true
 		opts.HF = true
@@ -156,8 +159,13 @@ func SetupAuth(opts Options) error {
 			return err
 		}
 	}
+	for _, name := range opts.Tokens {
+		if err := opts.setupNamedToken(home, name, interactive); err != nil {
+			return err
+		}
+	}
 	if opts.S3 {
-		return setupS3(home, opts.Profile, interactive)
+		return opts.setupS3(home, interactive)
 	}
 	return nil
 }
@@ -435,9 +443,15 @@ func (opts Options) setupOpenAI(home, suffix string, interactive bool) error {
 	if suffix == "" {
 		envVars = append(envVars, "OPENAI_KEY")
 	}
+	start, end := suffixedMarkers("openai", suffix)
+	return opts.storeExport(home, label, filename, envVars, start, end, interactive)
+}
+
+func (opts Options) storeExport(home, label, filename string, envVars []string, startMarker, endMarker string, interactive bool) error {
+	tokVar := envVars[0]
 	path := tokenPath(home, filename)
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
-		return fmt.Errorf("OpenAI credential must be a regular file: %s", filename)
+		return fmt.Errorf("credential must be a regular file: %s", filename)
 	} else if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -448,22 +462,18 @@ func (opts Options) setupOpenAI(home, suffix string, interactive bool) error {
 	if err := storeTokenFile(home, filename, token); err != nil {
 		return err
 	}
-	startMarker, endMarker := suffixedMarkers("openai", suffix)
-	// Disable shell tracing while reading/exporting the credential, restoring it afterwards.
-	block := fmt.Sprintf(`case $- in *x*) set +x; _setupmjr_openai_trace=1 ;; *) _setupmjr_openai_trace=0 ;; esac
-if [ -z "${%s:-}" ] && [ -f "$HOME/.config/setupmjr/auth/%s" ] && [ ! -L "$HOME/.config/setupmjr/auth/%s" ] && [ -r "$HOME/.config/setupmjr/auth/%s" ]; then
-    _setupmjr_openai_token="$(cat "$HOME/.config/setupmjr/auth/%s")" || _setupmjr_openai_token=""
-    if [ -n "$_setupmjr_openai_token" ]; then
-        export %s="$_setupmjr_openai_token"
+	block := fmt.Sprintf(`if [ -z "${%[1]s:-}" ] && [ -f "$HOME/.config/setupmjr/auth/%[2]s" ] && [ ! -L "$HOME/.config/setupmjr/auth/%[2]s" ] && [ -r "$HOME/.config/setupmjr/auth/%[2]s" ]; then
+    _setupmjr_token="$(cat "$HOME/.config/setupmjr/auth/%[2]s")" || _setupmjr_token=""
+    if [ -n "$_setupmjr_token" ]; then
+        export %[1]s="$_setupmjr_token"
     fi
-    unset _setupmjr_openai_token
-fi
-if [ "$_setupmjr_openai_trace" = 1 ]; then unset _setupmjr_openai_trace; set -x; else unset _setupmjr_openai_trace; fi`, tokVar, filename, filename, filename, filename, tokVar)
-	if suffix == "" {
-		// Preserve the legacy alias before falling back to the stored default key.
-		block = strings.Replace(block, "\n", "\n"+`if [ -z "${OPENAI_API_KEY:-}" ] && [ -n "${OPENAI_KEY:-}" ]; then
+    unset _setupmjr_token
+fi`, tokVar, filename)
+	if len(envVars) > 1 && envVars[1] == "OPENAI_KEY" {
+		block = `if [ -z "${OPENAI_API_KEY:-}" ] && [ -n "${OPENAI_KEY:-}" ]; then
     export OPENAI_API_KEY="$OPENAI_KEY"
-fi`+"\n", 1)
+fi
+` + block
 	}
 	if err := opts.wireTokenBlock(home, startMarker, endMarker, block); err != nil {
 		return err
@@ -514,6 +524,10 @@ func resolveToken(home, label, filename string, envVars []string, interactive, e
 }
 
 func (opts Options) wireTokenBlock(home, startMarker, endMarker, block string) error {
+	// Disable tracing before reading credentials, including pre-existing exports.
+	block = `case $- in *x*) set +x; _setupmjr_trace=1 ;; *) _setupmjr_trace=0 ;; esac
+` + block + `
+if [ "$_setupmjr_trace" = 1 ]; then unset _setupmjr_trace; set -x; else unset _setupmjr_trace; fi`
 	for _, shellName := range []string{"bash", "zsh"} {
 		if opts.PrepareShell != nil {
 			if err := opts.PrepareShell(shellName); err != nil {
