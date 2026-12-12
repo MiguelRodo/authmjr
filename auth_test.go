@@ -283,3 +283,39 @@ func TestRunRejectsLinkedToken(t *testing.T) {
 		t.Fatal("changed existing credential")
 	}
 }
+
+func TestDesktopAndScheduler(t *testing.T) {
+	for _, v := range []string{"SLURM_CLUSTER_NAME", "SLURM_JOB_ID", "PBS_ENVIRONMENT"} {
+		t.Setenv(v, "")
+	}
+	if got := detectHost(); got != EnvDesktop {
+		t.Fatalf("plain host detected as %s", got)
+	}
+	t.Setenv("SLURM_JOB_ID", "123")
+	if got := detectHost(); got != EnvHPC {
+		t.Fatalf("job detected as %s", got)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("fake gh uses sh")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+	t.Setenv("GH_TOKEN", "ephemeral-test")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	if err := os.WriteFile(filepath.Join(home, "gh"), []byte(`#!/bin/sh
+[ -z "${GH_TOKEN:-}" ] || exit 1
+echo "$*" >> "$HOME/calls"
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetupAuth(Options{Env: "desktop", GitHub: true, NonInteractive: true}); err != nil {
+		t.Fatal(err)
+	}
+	if calls, err := os.ReadFile(filepath.Join(home, "calls")); err != nil || !strings.Contains(string(calls), "auth setup-git") {
+		t.Fatalf("gh calls %q (%v)", calls, err)
+	}
+	if _, err := os.Stat(githubTokenPath(home)); !os.IsNotExist(err) {
+		t.Fatal("unexpected token file")
+	}
+}

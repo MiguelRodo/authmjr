@@ -13,7 +13,7 @@ func Run(command string, args []string, prepareShell func(string) error) error {
 	}
 	if showHelp {
 		fmt.Printf(`Usage:
-  %[1]s [--env <wsl|hpc|devcontainer|codespace>] [--suffix <NAME>] [-g|--github] [-f|--hf] [-z|--zenodo] [--openai] [--s3 [--profile NAME]] [-ghz] [--non-interactive] [--system|--local] [gh|hf|zenodo|openai|s3 ...]
+  %[1]s [--env <desktop|wsl|hpc|devcontainer|codespace>] [--suffix <NAME>] [-g|--github] [-f|--hf] [-z|--zenodo] [--openai] [--s3 [--profile NAME]] [-ghz] [--non-interactive] [--system|--local] [gh|hf|zenodo|openai|s3 ...]
   %[1]s --token NAME [--token NAME ...] [--non-interactive]
   %[1]s --s3 [--profile NAME] --access-key-env NAME --secret-key-env NAME [--session-token-env NAME]
 
@@ -76,7 +76,7 @@ func parseAuthArgs(args []string) (Options, bool, error) {
 			}
 		case arg == "--env":
 			if i+1 >= len(args) {
-				return opts, false, fmt.Errorf("--env requires a value (wsl, hpc, devcontainer, or codespace)")
+				return opts, false, fmt.Errorf("--env requires a value (desktop, wsl, hpc, devcontainer, or codespace)")
 			}
 			i++
 			opts.Env = args[i]
