@@ -18,11 +18,22 @@ func validateS3Profile(profile string) error {
 	return nil
 }
 
-func setupS3(home, profile string, interactive bool) error {
-	access := os.Getenv("AWS_ACCESS_KEY_ID")
-	secret := os.Getenv("AWS_SECRET_ACCESS_KEY")
-	session := os.Getenv("AWS_SESSION_TOKEN")
-	if interactive {
+func (opts Options) setupS3(home string, interactive bool) error {
+	profile := opts.Profile
+	var access, secret, session string
+	if opts.AccessKeyEnv != "" {
+		access = os.Getenv(opts.AccessKeyEnv)
+		secret = os.Getenv(opts.SecretKeyEnv)
+		if access == "" || secret == "" {
+			return fmt.Errorf("S3 requires both %s and %s", opts.AccessKeyEnv, opts.SecretKeyEnv)
+		}
+		if opts.SessionTokenEnv != "" {
+			session = os.Getenv(opts.SessionTokenEnv)
+			if session == "" {
+				return fmt.Errorf("S3 requires %s", opts.SessionTokenEnv)
+			}
+		}
+	} else if interactive {
 		var err error
 		access, err = readSecret("S3 access key ID: ")
 		if err != nil {
@@ -36,6 +47,10 @@ func setupS3(home, profile string, interactive bool) error {
 		if err != nil {
 			return err
 		}
+	} else {
+		access = os.Getenv("AWS_ACCESS_KEY_ID")
+		secret = os.Getenv("AWS_SECRET_ACCESS_KEY")
+		session = os.Getenv("AWS_SESSION_TOKEN")
 	}
 	if access == "" || secret == "" {
 		return fmt.Errorf("S3 requires both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (or interactive input)")
