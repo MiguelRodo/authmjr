@@ -10,6 +10,10 @@ permissions:
   contents: write
   pages: write
 
+concurrency:
+  group: publish-gh-pages
+  cancel-in-progress: false
+
 jobs:
   build-and-publish:
     if: github.repository == 'MiguelRodo/authmjr'
@@ -20,7 +24,8 @@ jobs:
           fetch-depth: 0
 
       - name: Publish Quarto Site
-        uses: MiguelRodo/actions/publish-quarto-site@bf850afe48d42ac221079cfede39021d0574c15a # v3.0.0
+        uses: MiguelRodo/actions/publish-quarto-site@c84c08fd2f70b83f1785ff2be43bee4e4627da9f # v4.0.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           path: docs
+

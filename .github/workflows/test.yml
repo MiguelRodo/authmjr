@@ -22,6 +22,9 @@ jobs:
       - run: go test ./... && go vet ./... && go build ./cmd/authmjr
       - run: ./authmjr --help
   release:
+    concurrency:
+      group: publish-release
+      queue: max
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: test
     permissions:
@@ -31,8 +34,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-      - uses: MiguelRodo/actions/go-version-release@bf850afe48d42ac221079cfede39021d0574c15a
+      - uses: MiguelRodo/actions/go-version-release@c84c08fd2f70b83f1785ff2be43bee4e4627da9f # v4.0.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           version: ${{ inputs.version }}
           go_version: stable
+
